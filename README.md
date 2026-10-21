@@ -1,6 +1,6 @@
 # NexRestore
 
-> 为 PCL、PCL CE 与 HMCL 恢复「下载 / 安装」能力的小工具。单文件运行，毛玻璃界面，深色与浅色双主题。
+> 为 PCL、PCL CE 与 HMCL 恢复「下载 / 安装」能力的小工具。
 
 ![version](https://img.shields.io/badge/version-0.1-5B8DFF?style=flat-square)
 ![license](https://img.shields.io/badge/license-Apache--2.0-blue?style=flat-square)
