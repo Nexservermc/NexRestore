@@ -1,0 +1,51 @@
+NexRestore
+Copyright 2026 Nexservermc
+https://github.com/Nexservermc/NexRestore
+
+本项目的部分实现来自以下开源项目。为满足许可证要求，上游名称只出现在本文件与
+README 中，不显示在应用界面里。
+
+--------------------------------------------------------------------------------
+1) PCL-Helper
+   https://github.com/Turing-Mirror/PCL-Helper
+   Copyright (c) 2026 Turing Mirror Software / 图灵镜
+   Licensed under the MIT License.
+
+   用到的部分：PCL 2.99 的 IL 定位与改写（下载入口、整合包分派与安装、
+   资源安装、版本修改卡片）、启动器识别与目录扫描的基础实现。
+   本项目在其基础上重构了工程结构、重写了全部界面，并补充了 PCL CE 支持。
+
+--------------------------------------------------------------------------------
+2) PCL-CE-ChinaCheck-Bypass
+   https://github.com/NeverGonnaY0uUp/PCL-CE-ChinaCheck-Bypass
+   Author: NeverGonnaY0uUp
+
+   用到的部分：PCL CE 单文件 bundle 的定位思路（apphost 32 字节签名 → header
+   → manifest → 内嵌 PCL.Core.dll）与 RegionAssessment.get_IsRestricted 的
+   3 字节补丁方案（IL 改为 ldc.i4.0; ret，方法头 CodeSize 压到 2）。
+   本项目用 Mono.Cecil + 手工 PE 节表映射重新实现，并集成为图形界面操作。
+
+   该仓库在集成时未找到许可证文件，此处按出处署名致谢。
+
+--------------------------------------------------------------------------------
+MIT License
+
+Copyright (c) 2026 Turing Mirror Software / 图灵镜
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
