@@ -67,7 +67,7 @@ powershell -ExecutionPolicy Bypass -File scripts\build.ps1
 # 产物：release\NexRestore-0.1.exe
 ```
 
-界面自检（离屏渲染各状态为 PNG，不弹窗、不抢鼠标）：
+界面自检（离屏渲染各状态为 PNG）：
 
 ```powershell
 release\NexRestore-0.1.exe --shots .\shots
