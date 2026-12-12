@@ -106,16 +106,19 @@ namespace NexRestore {
    return null;
   }
 
-  /// <summary>扫描目录；visited 回调按节流频率报告已遍历目录数，用于估算进度。</summary>
-  public static void Scan(IEnumerable<string> roots, DiscoveryOptions options, CancellationToken cancellation,
-   Action<LauncherEntry> found, Action<int> visited, Action<string> progress) {
+  /// <summary>扫描的真实进度：Done / Total 都是实际要遍历的目录数，不再用经验值估算。</summary>
+  public sealed class ScanCounts {
+   public int Done;
+   public int Total;
+   public ScanCounts(int done, int total) { Done = done; Total = total; }
+  }
+
+  /// <summary>先把要扫的目录列成确定清单，再逐个检查 EXE；清单长度就是进度条分母。</summary>
+  static List<KeyValuePair<string, int>> Plan(IEnumerable<string> roots, DiscoveryOptions options, CancellationToken cancellation) {
    var pending = new Stack<KeyValuePair<string, int>>(
     roots.Where(p => !string.IsNullOrWhiteSpace(p) && Directory.Exists(p)).Reverse().Select(p => new KeyValuePair<string, int>(p, 0)));
    var seen = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
-   var foundPaths = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-   var clock = Stopwatch.StartNew();
-   long last = -250;
-   var directories = 0;
+   var plan = new List<KeyValuePair<string, int>>();
 
    while (pending.Count > 0) {
     cancellation.ThrowIfCancellationRequested();
@@ -125,23 +128,7 @@ namespace NexRestore {
     int previous;
     if (seen.TryGetValue(key, out previous) && previous <= next.Value) continue;
     seen[key] = next.Value;
-    directories++;
-
-    if (clock.ElapsedMilliseconds - last >= 160) {
-     last = clock.ElapsedMilliseconds;
-     if (visited != null) visited(directories);
-     if (progress != null) progress(directory);
-    }
-
-    try {
-     foreach (var file in Directory.EnumerateFiles(directory, "*.exe", SearchOption.TopDirectoryOnly)) {
-      cancellation.ThrowIfCancellationRequested();
-      try {
-       var entry = Identify(file);
-       if (entry != null && foundPaths.Add(entry.FullPath)) found(entry);
-      } catch (IOException) { } catch (UnauthorizedAccessException) { } catch (ArgumentException) { }
-     }
-    } catch (IOException) { } catch (UnauthorizedAccessException) { }
+    plan.Add(next);
 
     if (next.Value >= options.MaximumDepth) continue;
     try {
@@ -154,8 +141,41 @@ namespace NexRestore {
      }
     } catch (IOException) { } catch (UnauthorizedAccessException) { }
    }
+   return plan;
+  }
 
-   if (visited != null) visited(directories);
+  public static void Scan(IEnumerable<string> roots, DiscoveryOptions options, CancellationToken cancellation,
+   Action<LauncherEntry> found, Action<ScanCounts> visited, Action<string> progress) {
+   var plan = Plan(roots, options, cancellation);
+   var total = plan.Count;
+   var foundPaths = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+   var clock = Stopwatch.StartNew();
+   long last = -250;
+
+   for (var index = 0; index < total; index++) {
+    cancellation.ThrowIfCancellationRequested();
+    var next = plan[index];
+    var directory = Path.GetFullPath(next.Key);
+    var done = index + 1;
+
+    if (clock.ElapsedMilliseconds - last >= 60 || done == total) {
+     last = clock.ElapsedMilliseconds;
+     if (visited != null) visited(new ScanCounts(done, total));
+     if (progress != null) progress(directory);
+    }
+
+    try {
+     foreach (var file in Directory.EnumerateFiles(directory, "*.exe", SearchOption.TopDirectoryOnly)) {
+      cancellation.ThrowIfCancellationRequested();
+      try {
+       var entry = Identify(file);
+       if (entry != null && foundPaths.Add(entry.FullPath) && found != null) found(entry);
+      } catch (IOException) { } catch (UnauthorizedAccessException) { } catch (ArgumentException) { }
+     }
+    } catch (IOException) { } catch (UnauthorizedAccessException) { }
+   }
+
+   if (visited != null) visited(new ScanCounts(total, total));
   }
  }
 }

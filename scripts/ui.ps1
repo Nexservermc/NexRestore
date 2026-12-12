@@ -20,13 +20,18 @@ public class NxUi{
 }
 '@
 $errorActionPreference = 'Stop'
+$root = Split-Path $PSScriptRoot -Parent
+$versionSource = Get-Content -Raw (Join-Path $root 'src\AppVersion.cs')
+if ($versionSource -notmatch 'public const string Name = "([^"]+)"') { throw '版本号定义缺失' }
+$exeName = "NexRestore-$($Matches[1])"
+$exePath = Join-Path $root "release\$exeName.exe"
 if ($Start) {
- Get-Process -Name NexRestore-0.1beta -ErrorAction SilentlyContinue | Stop-Process -Force
+ Get-Process -Name $exeName -ErrorAction SilentlyContinue | Stop-Process -Force
  Start-Sleep -Milliseconds 500
- Start-Process -FilePath 'C:\Users\admin\Desktop\NexRestore\release\NexRestore-0.1beta.exe' | Out-Null
+ Start-Process -FilePath $exePath | Out-Null
  Start-Sleep -Seconds 4
 }
-$proc = Get-Process -Name NexRestore-0.1beta
+$proc = Get-Process -Name $exeName
 for($i=0;$i -lt 40;$i++){ $proc.Refresh(); if($proc.MainWindowHandle -ne 0){break}; Start-Sleep -Milliseconds 200 }
 [NxUi]::Activate($proc.MainWindowHandle)
 $r = New-Object NxUi+RECT

@@ -1,0 +1,369 @@
+<ResourceDictionary xmlns='http://schemas.microsoft.com/winfx/2006/xaml/presentation' xmlns:x='http://schemas.microsoft.com/winfx/2006/xaml' xmlns:local='clr-namespace:NexRestore;assembly=__ASSEMBLY__'>
+
+ <!-- PCL Application.xaml：隐式文本样式，所有 TextBlock 共用字体 / 字阶 / 裁切规则 -->
+ <Style TargetType='TextBlock'>
+  <Setter Property='FontFamily' Value='Microsoft YaHei UI'/>
+  <Setter Property='FontSize' Value='13'/>
+  <!-- 不写 Foreground：PCL 的按钮文字靠模板前景色继承，写死会让主按钮文字消失 -->
+  <Setter Property='TextTrimming' Value='CharacterEllipsis'/>
+ </Style>
+ <Style TargetType='Label'>
+  <Setter Property='Padding' Value='0'/>
+  <Setter Property='Template'>
+   <Setter.Value>
+    <ControlTemplate TargetType='Label'>
+     <Border Background='{TemplateBinding Background}'>
+      <ContentPresenter HorizontalAlignment='{TemplateBinding HorizontalContentAlignment}' VerticalAlignment='{TemplateBinding VerticalContentAlignment}' Margin='{TemplateBinding Padding}' RecognizesAccessKey='False'/>
+     </Border>
+    </ControlTemplate>
+   </Setter.Value>
+  </Setter>
+ </Style>
+
+ <!-- 真实进度条：沿用 PCL ProgressBar 的 PART_Track / PART_Indicator 模板约定，8px 渐变填充 -->
+ <Style x:Key='NxProgress' TargetType='ProgressBar'>
+  <Setter Property='Focusable' Value='False'/>
+  <Setter Property='IsHitTestVisible' Value='False'/>
+  <Setter Property='Height' Value='8'/>
+  <Setter Property='Minimum' Value='0'/>
+  <Setter Property='Maximum' Value='1'/>
+  <Setter Property='Template'>
+   <Setter.Value>
+    <ControlTemplate TargetType='ProgressBar'>
+     <Grid>
+      <Border x:Name='Track' Height='8' CornerRadius='4' Background='{DynamicResource Track}'/>
+      <Grid x:Name='PART_Track' ClipToBounds='True'>
+       <Border x:Name='PART_Indicator' Height='8' CornerRadius='4' HorizontalAlignment='Left' Background='{DynamicResource ProgressFill}'/>
+      </Grid>
+     </Grid>
+    </ControlTemplate>
+   </Setter.Value>
+  </Setter>
+ </Style>
+
+ <!-- 描边按钮：PCL MyButton —— 3px 圆角、1px 描边、扁平填充 -->
+ <Style x:Key='NxOutline' TargetType='Button'>
+  <Setter Property='FocusVisualStyle' Value='{x:Null}'/>
+  <Setter Property='Cursor' Value='Hand'/>
+  <Setter Property='FontFamily' Value='Microsoft YaHei UI'/>
+  <Setter Property='FontSize' Value='13'/>
+  <Setter Property='Padding' Value='16,0'/>
+  <Setter Property='Height' Value='34'/>
+  <Setter Property='Foreground' Value='{DynamicResource Text}'/>
+  <Setter Property='Background' Value='{DynamicResource SurfaceRaised}'/>
+  <Setter Property='BorderBrush' Value='{DynamicResource BorderStrong}'/>
+  <Setter Property='Template'>
+   <Setter.Value>
+    <ControlTemplate TargetType='Button'>
+     <Grid RenderTransformOrigin='0.5,0.5'>
+      <Grid.RenderTransform><ScaleTransform x:Name='ForeScale' ScaleX='1' ScaleY='1'/></Grid.RenderTransform>
+      <Border x:Name='Base' CornerRadius='8' Background='{TemplateBinding Background}' BorderBrush='{TemplateBinding BorderBrush}' BorderThickness='1'/>
+      <Border x:Name='Glow' CornerRadius='8' Background='{DynamicResource Hover}' Opacity='0'/>
+      <ContentPresenter Margin='{TemplateBinding Padding}' HorizontalAlignment='Center' VerticalAlignment='Center' RecognizesAccessKey='True'/>
+     </Grid>
+     <ControlTemplate.Triggers>
+      <Trigger Property='IsMouseOver' Value='True'>
+       <Setter TargetName='Glow' Property='Opacity' Value='1'/>
+       <Setter TargetName='Base' Property='BorderBrush' Value='{DynamicResource TextFaint}'/>
+      </Trigger>
+      <Trigger Property='IsPressed' Value='True'>
+       <Setter TargetName='Glow' Property='Background' Value='{DynamicResource Pressed}'/>
+       <Setter TargetName='Glow' Property='Opacity' Value='1'/>
+      </Trigger>
+      <Trigger Property='IsKeyboardFocused' Value='True'>
+       <Setter TargetName='Base' Property='BorderBrush' Value='{DynamicResource Accent}'/>
+      </Trigger>
+      <Trigger Property='IsEnabled' Value='False'>
+       <Setter Property='Opacity' Value='0.38'/>
+       <Setter Property='Cursor' Value='Arrow'/>
+      </Trigger>
+     </ControlTemplate.Triggers>
+    </ControlTemplate>
+   </Setter.Value>
+  </Setter>
+ </Style>
+
+ <!-- 主按钮：黑灰主题里由对比度最高的近黑 / 近白承担 -->
+ <Style x:Key='NxPrimary' TargetType='Button'>
+  <Setter Property='FocusVisualStyle' Value='{x:Null}'/>
+  <Setter Property='Cursor' Value='Hand'/>
+  <Setter Property='FontFamily' Value='Microsoft YaHei UI'/>
+  <Setter Property='FontSize' Value='13'/>
+  <Setter Property='FontWeight' Value='SemiBold'/>
+  <Setter Property='Padding' Value='16,0'/>
+  <Setter Property='Height' Value='34'/>
+  <Setter Property='Foreground' Value='{DynamicResource PrimaryInk}'/>
+  <Setter Property='Template'>
+   <Setter.Value>
+    <ControlTemplate TargetType='Button'>
+     <Grid RenderTransformOrigin='0.5,0.5'>
+      <Grid.RenderTransform><ScaleTransform x:Name='ForeScale' ScaleX='1' ScaleY='1'/></Grid.RenderTransform>
+      <Border x:Name='Base' CornerRadius='8' Background='{DynamicResource Primary}'/>
+      <ContentPresenter Margin='{TemplateBinding Padding}' HorizontalAlignment='Center' VerticalAlignment='Center' RecognizesAccessKey='True'/>
+     </Grid>
+     <ControlTemplate.Triggers>
+      <Trigger Property='IsMouseOver' Value='True'>
+       <Setter TargetName='Base' Property='Background' Value='{DynamicResource PrimaryHover}'/>
+      </Trigger>
+      <Trigger Property='IsPressed' Value='True'>
+       <Setter TargetName='Base' Property='Background' Value='{DynamicResource PrimaryPressed}'/>
+      </Trigger>
+      <Trigger Property='IsKeyboardFocused' Value='True'>
+       <Setter TargetName='Base' Property='BorderBrush' Value='{DynamicResource Accent}'/>
+       <Setter TargetName='Base' Property='BorderThickness' Value='1'/>
+      </Trigger>
+      <Trigger Property='IsEnabled' Value='False'>
+       <Setter Property='Opacity' Value='0.38'/>
+       <Setter Property='Cursor' Value='Arrow'/>
+      </Trigger>
+     </ControlTemplate.Triggers>
+    </ControlTemplate>
+   </Setter.Value>
+  </Setter>
+ </Style>
+
+ <Style x:Key='NxGhost' TargetType='Button'>
+  <Setter Property='FocusVisualStyle' Value='{x:Null}'/>
+  <Setter Property='Cursor' Value='Hand'/>
+  <Setter Property='FontFamily' Value='Microsoft YaHei UI'/>
+  <Setter Property='FontSize' Value='11.5'/>
+  <Setter Property='Padding' Value='12,4'/>
+  <Setter Property='Foreground' Value='{DynamicResource TextMuted}'/>
+  <Setter Property='Background' Value='Transparent'/>
+  <Setter Property='Template'>
+   <Setter.Value>
+    <ControlTemplate TargetType='Button'>
+     <Grid RenderTransformOrigin='0.5,0.5'>
+      <Grid.RenderTransform><ScaleTransform x:Name='ForeScale' ScaleX='1' ScaleY='1'/></Grid.RenderTransform>
+      <Border x:Name='Base' CornerRadius='8' Background='{TemplateBinding Background}'/>
+      <ContentPresenter Margin='{TemplateBinding Padding}' HorizontalAlignment='Center' VerticalAlignment='Center' RecognizesAccessKey='True'/>
+     </Grid>
+     <ControlTemplate.Triggers>
+      <Trigger Property='IsMouseOver' Value='True'>
+       <Setter TargetName='Base' Property='Background' Value='{DynamicResource Hover}'/>
+       <Setter Property='Foreground' Value='{DynamicResource Text}'/>
+      </Trigger>
+      <Trigger Property='IsPressed' Value='True'>
+       <Setter TargetName='Base' Property='Background' Value='{DynamicResource Pressed}'/>
+      </Trigger>
+      <Trigger Property='IsEnabled' Value='False'>
+       <Setter Property='Opacity' Value='0.38'/>
+       <Setter Property='Cursor' Value='Arrow'/>
+      </Trigger>
+     </ControlTemplate.Triggers>
+    </ControlTemplate>
+   </Setter.Value>
+  </Setter>
+ </Style>
+
+ <Style x:Key='NxIcon' TargetType='Button'>
+  <Setter Property='FocusVisualStyle' Value='{x:Null}'/>
+  <Setter Property='Cursor' Value='Hand'/>
+  <Setter Property='Width' Value='28'/>
+  <Setter Property='Height' Value='28'/>
+  <Setter Property='Padding' Value='0'/>
+  <Setter Property='Background' Value='Transparent'/>
+  <Setter Property='Template'>
+   <Setter.Value>
+    <ControlTemplate TargetType='Button'>
+     <Grid RenderTransformOrigin='0.5,0.5'>
+      <Grid.RenderTransform><ScaleTransform x:Name='ForeScale' ScaleX='1' ScaleY='1'/></Grid.RenderTransform>
+      <Border x:Name='Base' CornerRadius='8' Background='{TemplateBinding Background}'/>
+      <Border x:Name='Glow' CornerRadius='8' Background='{DynamicResource TitleBarHover}' Opacity='0'/>
+      <ContentPresenter HorizontalAlignment='Center' VerticalAlignment='Center'/>
+     </Grid>
+     <ControlTemplate.Triggers>
+      <Trigger Property='IsMouseOver' Value='True'><Setter TargetName='Glow' Property='Opacity' Value='1'/></Trigger>
+      <Trigger Property='IsPressed' Value='True'><Setter Property='Opacity' Value='0.7'/></Trigger>
+      <Trigger Property='IsEnabled' Value='False'><Setter Property='Opacity' Value='0.35'/></Trigger>
+     </ControlTemplate.Triggers>
+    </ControlTemplate>
+   </Setter.Value>
+  </Setter>
+ </Style>
+
+ <Style x:Key='NxIconClose' TargetType='Button' BasedOn='{StaticResource NxIcon}'>
+  <Setter Property='Template'>
+   <Setter.Value>
+    <ControlTemplate TargetType='Button'>
+     <Grid RenderTransformOrigin='0.5,0.5'>
+      <Grid.RenderTransform><ScaleTransform x:Name='ForeScale' ScaleX='1' ScaleY='1'/></Grid.RenderTransform>
+      <Border x:Name='Base' CornerRadius='8' Background='{TemplateBinding Background}'/>
+      <Border x:Name='Glow' CornerRadius='8' Background='#C42B1C' Opacity='0'/>
+      <ContentPresenter HorizontalAlignment='Center' VerticalAlignment='Center'/>
+     </Grid>
+     <ControlTemplate.Triggers>
+      <Trigger Property='IsMouseOver' Value='True'><Setter TargetName='Glow' Property='Opacity' Value='1'/></Trigger>
+      <Trigger Property='IsPressed' Value='True'><Setter Property='Opacity' Value='0.7'/></Trigger>
+     </ControlTemplate.Triggers>
+    </ControlTemplate>
+   </Setter.Value>
+  </Setter>
+ </Style>
+
+ <!-- 标题栏标签页：27px 高、4px 圆角、选中为白色薄层 -->
+ <Style x:Key='NxTab' TargetType='RadioButton'>
+  <Setter Property='FocusVisualStyle' Value='{x:Null}'/>
+  <Setter Property='Cursor' Value='Hand'/>
+  <Setter Property='Foreground' Value='{DynamicResource TitleBarTextDim}'/>
+  <Setter Property='FontFamily' Value='Microsoft YaHei UI'/>
+  <Setter Property='FontSize' Value='13'/>
+  <Setter Property='Height' Value='27'/>
+  <Setter Property='Margin' Value='3,0'/>
+  <Setter Property='Template'>
+   <Setter.Value>
+    <ControlTemplate TargetType='RadioButton'>
+     <Grid>
+      <Border x:Name='Base' CornerRadius='8' Background='Transparent'/>
+      <ContentPresenter Margin='9,0' VerticalAlignment='Center'/>
+     </Grid>
+     <ControlTemplate.Triggers>
+      <Trigger Property='IsMouseOver' Value='True'>
+       <Setter TargetName='Base' Property='Background' Value='{DynamicResource TitleBarHover}'/>
+       <Setter Property='Foreground' Value='{DynamicResource TitleBarText}'/>
+      </Trigger>
+      <Trigger Property='IsChecked' Value='True'>
+       <Setter TargetName='Base' Property='Background' Value='#2EFFFFFF'/>
+       <Setter Property='Foreground' Value='{DynamicResource TitleBarText}'/>
+       <Setter Property='FontWeight' Value='SemiBold'/>
+      </Trigger>
+     </ControlTemplate.Triggers>
+    </ControlTemplate>
+   </Setter.Value>
+  </Setter>
+ </Style>
+
+ <!-- 单选卡片：4px 圆角、1px 描边，选中用主题色描边 + 薄底 -->
+ <Style x:Key='NxOption' TargetType='RadioButton'>
+  <Setter Property='FocusVisualStyle' Value='{x:Null}'/>
+  <Setter Property='Cursor' Value='Hand'/>
+  <Setter Property='Margin' Value='0,0,0,6'/>
+  <Setter Property='Template'>
+   <Setter.Value>
+    <ControlTemplate TargetType='RadioButton'>
+     <Border x:Name='Base' CornerRadius='6' Background='{DynamicResource SurfaceInput}' BorderBrush='{DynamicResource Border}' BorderThickness='1' Padding='12,10'>
+      <Grid>
+       <ContentPresenter VerticalAlignment='Center' Margin='0,0,28,0'/>
+       <Border x:Name='Dot' Width='14' Height='14' CornerRadius='7' HorizontalAlignment='Right' VerticalAlignment='Center' BorderThickness='1.5' BorderBrush='{DynamicResource BorderStrong}'>
+        <Border x:Name='DotFill' Width='7' Height='7' CornerRadius='3.5' Background='{DynamicResource Accent}' Opacity='0' RenderTransformOrigin='0.5,0.5'>
+         <Border.RenderTransform><ScaleTransform x:Name='DotScale' ScaleX='1' ScaleY='1'/></Border.RenderTransform>
+        </Border>
+       </Border>
+      </Grid>
+     </Border>
+     <ControlTemplate.Triggers>
+      <Trigger Property='IsMouseOver' Value='True'>
+       <Setter TargetName='Base' Property='BorderBrush' Value='{DynamicResource BorderStrong}'/>
+       <Setter TargetName='Base' Property='Background' Value='{DynamicResource SurfaceRaised}'/>
+      </Trigger>
+      <Trigger Property='IsChecked' Value='True'>
+       <Setter TargetName='Base' Property='Background' Value='{DynamicResource AccentSubtle}'/>
+       <Setter TargetName='Base' Property='BorderBrush' Value='{DynamicResource Accent}'/>
+       <Setter TargetName='DotFill' Property='Opacity' Value='1'/>
+       <Setter TargetName='Dot' Property='BorderBrush' Value='{DynamicResource Accent}'/>
+      </Trigger>
+     </ControlTemplate.Triggers>
+    </ControlTemplate>
+   </Setter.Value>
+  </Setter>
+ </Style>
+
+ <Style x:Key='NxCheck' TargetType='CheckBox'>
+  <Setter Property='FocusVisualStyle' Value='{x:Null}'/>
+  <Setter Property='Cursor' Value='Hand'/>
+  <Setter Property='VerticalAlignment' Value='Center'/>
+  <Setter Property='Template'>
+   <Setter.Value>
+    <ControlTemplate TargetType='CheckBox'>
+     <Grid Width='16' Height='16' RenderTransformOrigin='0.5,0.5'>
+      <Grid.RenderTransform><ScaleTransform x:Name='CheckScale' ScaleX='1' ScaleY='1'/></Grid.RenderTransform>
+      <Border x:Name='Box' CornerRadius='4' Background='{DynamicResource SurfaceInput}' BorderBrush='{DynamicResource BorderStrong}' BorderThickness='1.2'/>
+      <Border x:Name='Fill' CornerRadius='4' Background='{DynamicResource Accent}' Opacity='0'/>
+      <Path x:Name='Tick' Data='M 3.6 8.2 L 6.6 11.2 L 12.4 4.8' Stroke='{DynamicResource AccentInk}' StrokeThickness='1.7' StrokeStartLineCap='Round' StrokeEndLineCap='Round' Opacity='0'/>
+     </Grid>
+     <ControlTemplate.Triggers>
+      <Trigger Property='IsMouseOver' Value='True'><Setter TargetName='Box' Property='BorderBrush' Value='{DynamicResource Accent}'/></Trigger>
+      <Trigger Property='IsChecked' Value='True'>
+       <Setter TargetName='Fill' Property='Opacity' Value='1'/>
+       <Setter TargetName='Tick' Property='Opacity' Value='1'/>
+       <Setter TargetName='Box' Property='BorderBrush' Value='{DynamicResource Accent}'/>
+      </Trigger>
+     </ControlTemplate.Triggers>
+    </ControlTemplate>
+   </Setter.Value>
+  </Setter>
+ </Style>
+
+ <!-- 列表行：扁平，悬停薄层，选中用主题色薄底 + 描边 -->
+ <Style x:Key='NxRow' TargetType='ListBoxItem'>
+  <Setter Property='HorizontalContentAlignment' Value='Stretch'/>
+  <Setter Property='Padding' Value='9,7'/>
+  <Setter Property='Margin' Value='0,0,0,2'/>
+  <Setter Property='FocusVisualStyle' Value='{x:Null}'/>
+  <Setter Property='Template'>
+   <Setter.Value>
+    <ControlTemplate TargetType='ListBoxItem'>
+     <Border x:Name='Base' CornerRadius='6' Background='Transparent' BorderBrush='Transparent' BorderThickness='1' Padding='{TemplateBinding Padding}'>
+      <ContentPresenter/>
+     </Border>
+     <ControlTemplate.Triggers>
+      <Trigger Property='IsMouseOver' Value='True'><Setter TargetName='Base' Property='Background' Value='{DynamicResource Hover}'/></Trigger>
+      <Trigger Property='IsSelected' Value='True'>
+       <Setter TargetName='Base' Property='Background' Value='{DynamicResource AccentSubtle}'/>
+       <Setter TargetName='Base' Property='BorderBrush' Value='{DynamicResource Accent}'/>
+      </Trigger>
+     </ControlTemplate.Triggers>
+    </ControlTemplate>
+   </Setter.Value>
+  </Setter>
+ </Style>
+
+ <Style TargetType='ScrollBar'>
+  <Setter Property='Width' Value='7'/>
+  <Setter Property='Background' Value='Transparent'/>
+  <Setter Property='Template'>
+   <Setter.Value>
+    <ControlTemplate TargetType='ScrollBar'>
+     <Grid Background='Transparent' Width='7'>
+      <Track x:Name='PART_Track' IsDirectionReversed='True'>
+       <Track.DecreaseRepeatButton>
+        <RepeatButton Command='ScrollBar.PageUpCommand' Focusable='False' Opacity='0'>
+         <RepeatButton.Template><ControlTemplate TargetType='RepeatButton'><Border Background='Transparent'/></ControlTemplate></RepeatButton.Template>
+        </RepeatButton>
+       </Track.DecreaseRepeatButton>
+       <Track.Thumb>
+        <Thumb>
+         <Thumb.Template>
+          <ControlTemplate TargetType='Thumb'>
+           <Border x:Name='ThumbBorder' CornerRadius='3.5' Background='{DynamicResource BorderStrong}' Opacity='0.7'/>
+           <ControlTemplate.Triggers>
+            <Trigger Property='IsMouseOver' Value='True'><Setter TargetName='ThumbBorder' Property='Opacity' Value='1'/></Trigger>
+           </ControlTemplate.Triggers>
+          </ControlTemplate>
+         </Thumb.Template>
+        </Thumb>
+       </Track.Thumb>
+       <Track.IncreaseRepeatButton>
+        <RepeatButton Command='ScrollBar.PageDownCommand' Focusable='False' Opacity='0'>
+         <RepeatButton.Template><ControlTemplate TargetType='RepeatButton'><Border Background='Transparent'/></ControlTemplate></RepeatButton.Template>
+        </RepeatButton>
+       </Track.IncreaseRepeatButton>
+      </Track>
+     </Grid>
+    </ControlTemplate>
+   </Setter.Value>
+  </Setter>
+ </Style>
+
+ <Style TargetType='ToolTip'>
+  <Setter Property='Template'>
+   <Setter.Value>
+    <ControlTemplate TargetType='ToolTip'>
+     <Border CornerRadius='5' Background='{DynamicResource Sheet}' BorderBrush='{DynamicResource BorderStrong}' BorderThickness='1' Padding='9,5'>
+      <ContentPresenter/>
+     </Border>
+    </ControlTemplate>
+   </Setter.Value>
+  </Setter>
+ </Style>
+</ResourceDictionary>

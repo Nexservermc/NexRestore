@@ -1,8 +1,9 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
+using System.Windows.Data;
 using System.Windows.Input;
 using System.Windows.Markup;
 using System.Windows.Media;
@@ -12,29 +13,74 @@ using System.Windows.Shapes;
 using System.Windows.Threading;
 
 namespace NexRestore {
- /// <summary>基础绘制与样式工具：圆角统一走 Border + ControlTemplate，保留矢量抗锯齿（不设置 EdgeMode.Aliased）。</summary>
+ /// <summary>
+ /// Layer 3 · Component tokens。
+ /// 视觉语言取自 PCL：3px 圆角描边按钮、5px 圆角卡片（标题 13px 加粗、内缩 15px）、
+ /// 列表行扁平高亮。所有颜色只引用 Theme.cs 的语义键。
+ /// </summary>
  public static class Ui {
-  public const string FontName = "Microsoft YaHei UI";
-  public const string Flat = "NxFlat";
-  public const string BtnGlass = "NxGlass";
-  public const string BtnAccent = "NxAccent";
+  public const string FontName = Tokens.Font;
+  public const string BtnOutline = "NxOutline";
+  public const string BtnPrimary = "NxPrimary";
   public const string BtnGhost = "NxGhost";
   public const string BtnIcon = "NxIcon";
-  public const string Nav = "NxNav";
+  public const string BtnIconClose = "NxIconClose";
+  public const string Tab = "NxTab";
   public const string Opt = "NxOption";
   public const string Chk = "NxCheck";
   public const string RowKey = "NxRow";
 
+  // 兼容旧键名
+  public const string Flat = BtnOutline;
+  public const string BtnGlass = BtnOutline;
+  public const string BtnAccent = BtnPrimary;
+  public const string Nav = Tab;
+
   static ResourceDictionary styles;
 
+  // 全应用共享两个冻结特效实例：卡片一层、浮层一层，不随控件反复创建。
+  static readonly DropShadowEffect cardShadow = CreateShadow(14, 3, 0.30);
+  static readonly DropShadowEffect floatingShadow = CreateShadow(24, 6, 0.42);
+
+  static DropShadowEffect CreateShadow(double blur, double depth, double opacity) {
+   var effect = new DropShadowEffect {
+    BlurRadius = blur,
+    ShadowDepth = depth,
+    Direction = 270,
+    Color = Colors.Black,
+    Opacity = opacity,
+    RenderingBias = RenderingBias.Performance
+   };
+   effect.Freeze();
+   return effect;
+  }
+
+  /// <summary>卡片投影：很浅，只为把卡片从背景上「抬」起来。</summary>
+  public static Effect CardShadow { get { return cardShadow; } }
+
+  /// <summary>仅浮层（弹窗 / 下拉 / 悬浮卡片）使用。</summary>
+  public static Effect Floating { get { return floatingShadow; } }
+
+  /// <summary>兼容旧调用。</summary>
+  public static Effect Shadow(double blur, double depth) { return floatingShadow; }
+
   public static void LoadStyles(ResourceDictionary target) {
-   if (styles == null) styles = (ResourceDictionary)XamlReader.Parse(Styles);
+   if (styles == null) {
+    // PCL 把样式写在 Application.xaml；这里同样用独立的 XAML 资源字典，
+    // 只是构建器是 csc，所以把文件作为嵌入资源在运行时载入。
+    var assembly = typeof(Ui).Assembly;
+    using (var stream = assembly.GetManifestResourceStream("NexRestore.Pcl.xaml")) {
+     if (stream == null) throw new InvalidOperationException("缺少嵌入资源 NexRestore.Pcl.xaml");
+     using (var reader = new System.IO.StreamReader(stream, System.Text.Encoding.UTF8)) {
+      var source = reader.ReadToEnd().Replace("__ASSEMBLY__", assembly.GetName().Name);
+      styles = (ResourceDictionary)XamlReader.Parse(source);
+     }
+    }
+   }
    target.MergedDictionaries.Add(styles);
   }
 
-  public static Style Style(string key) {
-   return (Style)styles[key];
-  }
+  public static Style Style(string key) { return (Style)styles[key]; }
 
   public static T Ref<T>(T element, DependencyProperty property, string key) where T : FrameworkElement {
    element.SetResourceReference(property, key);
@@ -47,12 +93,21 @@ namespace NexRestore {
    return found ?? new SolidColorBrush(Colors.White);
   }
 
-  public static Color Color(string key) {
-   return Brush(key).Color;
+  public static Color Color(string key) { return Brush(key).Color; }
+
+  /// <summary>文本赋值去重：相同文本不再触发一次完整 Measure / Arrange。</summary>
+  public static void SetText(TextBlock block, string value) {
+   if (block == null) return;
+   if (!string.Equals(block.Text, value, StringComparison.Ordinal)) block.Text = value;
   }
 
   public static TextBlock Text(string value, double size, string colorKey) {
-   var block = new TextBlock { Text = value, FontSize = size, TextWrapping = TextWrapping.NoWrap };
+   var block = new TextBlock {
+    Text = value,
+    FontSize = size,
+    TextWrapping = TextWrapping.NoWrap,
+    TextTrimming = TextTrimming.CharacterEllipsis
+   };
    Ref(block, TextBlock.ForegroundProperty, colorKey);
    return block;
   }
@@ -63,45 +118,172 @@ namespace NexRestore {
    return block;
   }
 
-  public static DropShadowEffect Shadow(double blur, double depth) {
-   var effect = new DropShadowEffect {
-    BlurRadius = blur,
-    ShadowDepth = depth,
-    Direction = 270,
-    Color = Colors.Black,
-    RenderingBias = RenderingBias.Performance
-   };
-   return ThemeManager.RegisterShadow(effect);
+  /// <summary>分区标签：不启用 TextTrimming，避免小字号半粗中文在透明表面上被裁切出横线伪影。</summary>
+  public static TextBlock Label(string value) {
+   var block = new TextBlock { Text = value, FontSize = Tokens.Type.Caption, FontWeight = FontWeights.SemiBold };
+   Ref(block, TextBlock.ForegroundProperty, Keys.TextMuted);
+   return block;
   }
 
-  /// <summary>毛玻璃面板：半透明填充 + 1px 半透明描边 + 柔和投影 + 圆角。</summary>
-  public static Border Glass(double radius, Thickness padding, bool strong) {
+  /// <summary>把任意半径收敛到令牌阶梯，避免界面出现 11/12/13/16 这类混杂圆角。</summary>
+  public static double SnapRadius(double value) {
+   if (value >= 7) return Tokens.Radius.Xl;
+   if (value >= 5) return Tokens.Radius.Lg;
+   if (value >= 4) return Tokens.Radius.Md;
+   return Tokens.Radius.Sm;
+  }
+
+  // ───────────────────────────── 卡片 ─────────────────────────────
+
+  /// <summary>PCL 卡片：5px 圆角 + 1px 描边 + 很浅的投影，标题在左上角内缩 15px。</summary>
+  public static Border Card(string title, UIElement content) { return Card(title, content, true); }
+
+  public static Border Card(string title, UIElement content, bool fill) {
+   return new MyCard(title, content, fill);
+  }
+
+  /// <summary>无标题卡片（用于列表容器等）。</summary>
+  public static Border Panel(UIElement content) {
    var border = new Border {
-    CornerRadius = new CornerRadius(radius),
-    Padding = padding,
+    CornerRadius = Tokens.R(Tokens.Radius.Lg),
     BorderThickness = new Thickness(1),
-    SnapsToDevicePixels = false,
-    Effect = Shadow(24, 8)
+    Padding = new Thickness(6),
+    Child = content,
+    Effect = cardShadow,
+    SnapsToDevicePixels = true
    };
-   Ref(border, Border.BackgroundProperty, strong ? Keys.GlassStrong : Keys.Glass);
-   Ref(border, Border.BorderBrushProperty, Keys.Stroke);
+   Ref(border, Border.BackgroundProperty, Keys.Surface);
+   Ref(border, Border.BorderBrushProperty, Keys.Border);
    return border;
   }
 
-  public static Border Glass(double radius, Thickness padding) {
-   return Glass(radius, padding, false);
+  public static Border Chip(string text, string backgroundKey, string foregroundKey) {
+   var border = new Border {
+    CornerRadius = Tokens.R(5),
+    Padding = Tokens.T(5, 1),
+    VerticalAlignment = VerticalAlignment.Center
+   };
+   Ref(border, Border.BackgroundProperty, backgroundKey);
+   border.Child = Text(text, Tokens.Type.Micro - 0.5, foregroundKey, FontWeights.SemiBold);
+   return border;
   }
 
+  public static Border Divider(double top, double bottom) {
+   var border = new Border { Height = 1, Margin = new Thickness(0, top, 0, bottom) };
+   Ref(border, Border.BackgroundProperty, Keys.Border);
+   return border;
+  }
+
+  public static Path Icon(string data, double size) {
+   return Icon(data, size, Keys.TextMuted);
+  }
+
+  public static Path Icon(string data, double size, string colorKey) {
+   var path = new Path {
+    Data = Geometry.Parse(data),
+    Width = size,
+    Height = size,
+    Stretch = Stretch.Uniform,
+    StrokeThickness = 1.6,
+    StrokeStartLineCap = PenLineCap.Round,
+    StrokeEndLineCap = PenLineCap.Round,
+    StrokeLineJoin = PenLineJoin.Round,
+    HorizontalAlignment = HorizontalAlignment.Center,
+    VerticalAlignment = VerticalAlignment.Center
+   };
+   Ref(path, Shape.StrokeProperty, colorKey);
+   return path;
+  }
+
+  /// <summary>图标跟随祖先控件的前景色（标签页选中态改色时图标一起变）。</summary>
+  public static Path IconFollow(string data, double size, DependencyObject ancestor) {
+   var path = Icon(data, size, Keys.Text);
+   path.SetBinding(Shape.StrokeProperty, new Binding("Foreground") { RelativeSource = new RelativeSource(RelativeSourceMode.FindAncestor, ancestor.GetType(), 1) });
+   return path;
+  }
+
+  // ───────────────────────────── 交互 ─────────────────────────────
+
+  /// <summary>列表 / 选项行入场：轻微上浮 + 淡入，逐行错开 26ms，最多铺开 8 行避免长列表拖沓。</summary>
+  public static void EnterRow(FrameworkElement element, int index) {
+   if (element == null) return;
+   var delay = Math.Min(index, 7) * 26;
+   Anim.Enter(element, delay, Tokens.Motion.Normal + 90, 8);
+  }
+
+  /// <summary>统一的按压反馈：只在真正按动时弹，悬停/移出只做平滑复位。</summary>
+  public static void AttachPress(FrameworkElement element) {
+   if (element == null) return;
+   var scale = new ScaleTransform(1, 1);
+   element.RenderTransform = scale;
+   element.RenderTransformOrigin = new Point(0.5, 0.5);
+   element.PreviewMouseLeftButtonDown += delegate { Anim.Spring(scale, 0.95, 1, 320); };
+   element.PreviewMouseLeftButtonUp += delegate { Anim.Spring(scale, 1.03, 1, 420); };
+   element.MouseLeave += delegate { Anim.ScaleTo(scale, 1, Tokens.Motion.Normal); };
+   element.IsEnabledChanged += delegate { if (!element.IsEnabled) Anim.ScaleTo(scale, 1, 0); };
+  }
+
+  /// <summary>勾选弹跳：直接驱动模板里已声明的 ScaleTransform，不走 XAML 触发器，避免解析期崩溃。</summary>
+  public static void AttachBounce(ToggleButton control, string transformName, double from) {
+   if (control == null) return;
+   control.Checked += delegate {
+    if (Anim.Reduced) return;
+    var scale = control.Template != null ? control.Template.FindName(transformName, control) as ScaleTransform : null;
+    if (scale == null) return;
+    BounceScale(scale, from);
+   };
+  }
+
+  static void BounceScale(ScaleTransform scale, double from) {
+   scale.ScaleX = from;
+   scale.ScaleY = from;
+   var ease = new BackEase { EasingMode = EasingMode.EaseOut, Amplitude = 1.4 };
+   var duration = TimeSpan.FromMilliseconds(Tokens.Motion.Normal + 60);
+   scale.BeginAnimation(ScaleTransform.ScaleXProperty, new DoubleAnimation(from, 1, duration) { EasingFunction = ease });
+   scale.BeginAnimation(ScaleTransform.ScaleYProperty, new DoubleAnimation(from, 1, duration) { EasingFunction = ease });
+  }
+
+  // ───────────────────────────── 控件工厂 ─────────────────────────────
+
   public static Button Button(string text, string styleKey, RoutedEventHandler click) {
-   var button = new Button { Content = text, Style = Style(styleKey) };
+   // PCL 的按钮是自定义控件：按压反馈由 MyButton 驱动模板里的 ForeScale，
+   // 不再在控件外层套一个额外的 RenderTransform。
+   var button = new MyButton { Content = text, Style = Style(styleKey) };
    if (click != null) button.Click += click;
    return button;
   }
 
+  /// <summary>真实进度条：样式来自 XAML 模板，Value 直接由扫描完成数驱动。</summary>
+  public static ProgressBar Progress() {
+   return new ProgressBar { Style = Style("NxProgress"), Minimum = 0, Maximum = 1, Value = 0 };
+  }
+
+  /// <summary>进度值按真实计数写入，但用短促的缓入缓出补间，避免每 60ms 生硬跳一格。</summary>
+  public static void SetProgress(ProgressBar bar, double value) {
+   if (bar == null) return;
+   value = Math.Max(0, Math.Min(1, value));
+   if (Anim.Reduced) {
+    bar.BeginAnimation(RangeBase.ValueProperty, null);
+    bar.Value = value;
+    return;
+   }
+   if (Math.Abs(bar.Value - value) < 0.0005) return;
+   bar.BeginAnimation(RangeBase.ValueProperty,
+    new DoubleAnimation(value, TimeSpan.FromMilliseconds(260)) { EasingFunction = Anim.EaseInOut() });
+  }
+
+  public static Button Primary(string text, RoutedEventHandler click) {
+   return Button(text, BtnPrimary, click);
+  }
+
+  public static Button Outline(string text, RoutedEventHandler click) {
+   return Button(text, BtnOutline, click);
+  }
+
   public static Button Ghost(string text, RoutedEventHandler click) {
    var button = Button(text, BtnGhost, click);
-   button.Padding = new Thickness(12, 6, 12, 6);
-   button.FontSize = 12;
+   button.Padding = Tokens.T(Tokens.Space.Md, Tokens.Space.Xs);
+   button.FontSize = Tokens.Type.Caption + 0.5;
    return button;
   }
 
@@ -118,267 +300,32 @@ namespace NexRestore {
   }
 
   public static void Fade(FrameworkElement element, double to, int ms) {
-   element.BeginAnimation(UIElement.OpacityProperty, new DoubleAnimation(to, TimeSpan.FromMilliseconds(ms)));
+   if (element == null) return;
+   if (ms <= 0 || Anim.Reduced) {
+    element.BeginAnimation(UIElement.OpacityProperty, null);
+    element.Opacity = to;
+    return;
+   }
+   var animation = new DoubleAnimation(to, TimeSpan.FromMilliseconds(ms)) { EasingFunction = Anim.EaseOut() };
+   animation.Completed += delegate {
+    element.BeginAnimation(UIElement.OpacityProperty, null);
+    element.Opacity = to;
+   };
+   element.BeginAnimation(UIElement.OpacityProperty, animation);
   }
 
-  public const string Styles = @"
-<ResourceDictionary xmlns='http://schemas.microsoft.com/winfx/2006/xaml/presentation' xmlns:x='http://schemas.microsoft.com/winfx/2006/xaml'>
- <Style x:Key='NxFlat' TargetType='Button'>
-  <Setter Property='FocusVisualStyle' Value='{x:Null}'/>
-  <Setter Property='Cursor' Value='Hand'/>
-  <Setter Property='FontFamily' Value='Microsoft YaHei UI'/>
-  <Setter Property='FontSize' Value='13'/>
-  <Setter Property='Padding' Value='16,9'/>
-  <Setter Property='BorderThickness' Value='0'/>
-  <Setter Property='SnapsToDevicePixels' Value='False'/>
-  <Setter Property='Template'>
-   <Setter.Value>
-    <ControlTemplate TargetType='Button'>
-     <Grid RenderOptions.EdgeMode='Unspecified'>
-      <Border x:Name='Base' CornerRadius='10' Background='{TemplateBinding Background}' BorderBrush='{TemplateBinding BorderBrush}' BorderThickness='{TemplateBinding BorderThickness}'/>
-      <Border x:Name='Glow' CornerRadius='10' Background='{DynamicResource Hover}' Opacity='0'/>
-      <ContentPresenter Margin='{TemplateBinding Padding}' HorizontalAlignment='Center' VerticalAlignment='Center' RecognizesAccessKey='True'/>
-     </Grid>
-     <ControlTemplate.Triggers>
-      <Trigger Property='IsMouseOver' Value='True'>
-       <Trigger.EnterActions>
-        <BeginStoryboard><Storyboard><DoubleAnimation Storyboard.TargetName='Glow' Storyboard.TargetProperty='Opacity' To='1' Duration='0:0:0.16'/></Storyboard></BeginStoryboard>
-       </Trigger.EnterActions>
-       <Trigger.ExitActions>
-        <BeginStoryboard><Storyboard><DoubleAnimation Storyboard.TargetName='Glow' Storyboard.TargetProperty='Opacity' To='0' Duration='0:0:0.24'/></Storyboard></BeginStoryboard>
-       </Trigger.ExitActions>
-      </Trigger>
-      <Trigger Property='IsPressed' Value='True'>
-       <Setter TargetName='Glow' Property='Opacity' Value='1'/>
-       <Setter Property='Opacity' Value='0.85'/>
-      </Trigger>
-      <Trigger Property='IsEnabled' Value='False'>
-       <Setter Property='Opacity' Value='0.38'/>
-       <Setter Property='Cursor' Value='Arrow'/>
-      </Trigger>
-     </ControlTemplate.Triggers>
-    </ControlTemplate>
-   </Setter.Value>
-  </Setter>
- </Style>
-
- <Style x:Key='NxGlass' TargetType='Button' BasedOn='{StaticResource NxFlat}'>
-  <Setter Property='Background' Value='{DynamicResource Glass}'/>
-  <Setter Property='Foreground' Value='{DynamicResource Text}'/>
-  <Setter Property='BorderBrush' Value='{DynamicResource Stroke}'/>
-  <Setter Property='BorderThickness' Value='1'/>
- </Style>
-
- <Style x:Key='NxAccent' TargetType='Button' BasedOn='{StaticResource NxFlat}'>
-  <Setter Property='Background' Value='{DynamicResource Accent}'/>
-  <Setter Property='Foreground' Value='{DynamicResource AccentInk}'/>
-  <Setter Property='FontWeight' Value='SemiBold'/>
- </Style>
-
- <Style x:Key='NxGhost' TargetType='Button' BasedOn='{StaticResource NxFlat}'>
-  <Setter Property='Background' Value='Transparent'/>
-  <Setter Property='Foreground' Value='{DynamicResource TextDim}'/>
- </Style>
-
- <Style x:Key='NxIcon' TargetType='Button' BasedOn='{StaticResource NxFlat}'>
-  <Setter Property='Width' Value='36'/>
-  <Setter Property='Height' Value='36'/>
-  <Setter Property='Padding' Value='0'/>
-  <Setter Property='Background' Value='Transparent'/>
-  <Setter Property='Foreground' Value='{DynamicResource Text}'/>
-  <Setter Property='Template'>
-   <Setter.Value>
-    <ControlTemplate TargetType='Button'>
-     <Grid>
-      <Border x:Name='Base' CornerRadius='10' Background='{TemplateBinding Background}'/>
-      <Border x:Name='Glow' CornerRadius='10' Background='{DynamicResource Hover}' Opacity='0'/>
-      <ContentPresenter HorizontalAlignment='Center' VerticalAlignment='Center'/>
-     </Grid>
-     <ControlTemplate.Triggers>
-      <Trigger Property='IsMouseOver' Value='True'>
-       <Trigger.EnterActions><BeginStoryboard><Storyboard><DoubleAnimation Storyboard.TargetName='Glow' Storyboard.TargetProperty='Opacity' To='1' Duration='0:0:0.15'/></Storyboard></BeginStoryboard></Trigger.EnterActions>
-       <Trigger.ExitActions><BeginStoryboard><Storyboard><DoubleAnimation Storyboard.TargetName='Glow' Storyboard.TargetProperty='Opacity' To='0' Duration='0:0:0.22'/></Storyboard></BeginStoryboard></Trigger.ExitActions>
-      </Trigger>
-      <Trigger Property='IsPressed' Value='True'><Setter Property='Opacity' Value='0.75'/></Trigger>
-     </ControlTemplate.Triggers>
-    </ControlTemplate>
-   </Setter.Value>
-  </Setter>
- </Style>
-
- <Style x:Key='NxNav' TargetType='RadioButton'>
-  <Setter Property='FocusVisualStyle' Value='{x:Null}'/>
-  <Setter Property='Cursor' Value='Hand'/>
-  <Setter Property='Foreground' Value='{DynamicResource TextDim}'/>
-  <Setter Property='FontSize' Value='13'/>
-  <Setter Property='Height' Value='40'/>
-  <Setter Property='Margin' Value='0,2,0,2'/>
-  <Setter Property='Template'>
-   <Setter.Value>
-    <ControlTemplate TargetType='RadioButton'>
-     <Grid>
-      <Border x:Name='Base' CornerRadius='10' Background='Transparent'/>
-      <Border x:Name='Bar' Width='3' Height='18' CornerRadius='2' HorizontalAlignment='Left' Background='{DynamicResource Accent}' Opacity='0'/>
-      <ContentPresenter Margin='16,0,12,0' VerticalAlignment='Center'/>
-     </Grid>
-     <ControlTemplate.Triggers>
-      <Trigger Property='IsMouseOver' Value='True'>
-       <Setter TargetName='Base' Property='Background' Value='{DynamicResource Hover}'/>
-       <Setter Property='Foreground' Value='{DynamicResource Text}'/>
-      </Trigger>
-      <Trigger Property='IsChecked' Value='True'>
-       <Setter TargetName='Bar' Property='Opacity' Value='1'/>
-       <Setter TargetName='Base' Property='Background' Value='{DynamicResource GlassStrong}'/>
-       <Setter Property='Foreground' Value='{DynamicResource Text}'/>
-       <Setter Property='FontWeight' Value='SemiBold'/>
-      </Trigger>
-     </ControlTemplate.Triggers>
-    </ControlTemplate>
-   </Setter.Value>
-  </Setter>
- </Style>
-
- <Style x:Key='NxOption' TargetType='RadioButton'>
-  <Setter Property='FocusVisualStyle' Value='{x:Null}'/>
-  <Setter Property='Cursor' Value='Hand'/>
-  <Setter Property='Margin' Value='0,0,0,8'/>
-  <Setter Property='Template'>
-   <Setter.Value>
-    <ControlTemplate TargetType='RadioButton'>
-     <Border x:Name='Base' CornerRadius='12' Background='{DynamicResource GlassWeak}' BorderBrush='{DynamicResource Stroke}' BorderThickness='1' Padding='14,11'>
-      <Grid>
-       <ContentPresenter VerticalAlignment='Center' Margin='0,0,30,0'/>
-       <Border x:Name='Dot' Width='16' Height='16' CornerRadius='8' HorizontalAlignment='Right' VerticalAlignment='Center' BorderThickness='1.5' BorderBrush='{DynamicResource StrokeStrong}'>
-        <Border x:Name='DotFill' Width='8' Height='8' CornerRadius='4' Background='{DynamicResource Accent}' Opacity='0'/>
-       </Border>
-      </Grid>
-     </Border>
-     <ControlTemplate.Triggers>
-      <Trigger Property='IsMouseOver' Value='True'>
-       <Setter TargetName='Base' Property='Background' Value='{DynamicResource Hover}'/>
-      </Trigger>
-      <Trigger Property='IsChecked' Value='True'>
-       <Setter TargetName='Base' Property='Background' Value='{DynamicResource AccentSoft}'/>
-       <Setter TargetName='Base' Property='BorderBrush' Value='{DynamicResource Accent}'/>
-       <Setter TargetName='DotFill' Property='Opacity' Value='1'/>
-       <Setter TargetName='Dot' Property='BorderBrush' Value='{DynamicResource Accent}'/>
-      </Trigger>
-     </ControlTemplate.Triggers>
-    </ControlTemplate>
-   </Setter.Value>
-  </Setter>
- </Style>
-
- <Style x:Key='NxCheck' TargetType='CheckBox'>
-  <Setter Property='FocusVisualStyle' Value='{x:Null}'/>
-  <Setter Property='Cursor' Value='Hand'/>
-  <Setter Property='VerticalAlignment' Value='Center'/>
-  <Setter Property='Template'>
-   <Setter.Value>
-    <ControlTemplate TargetType='CheckBox'>
-     <Grid Width='20' Height='20'>
-      <Border x:Name='Box' CornerRadius='6' Background='{DynamicResource Input}' BorderBrush='{DynamicResource StrokeStrong}' BorderThickness='1'/>
-      <Border x:Name='Fill' CornerRadius='6' Background='{DynamicResource Accent}' Opacity='0'/>
-      <Path x:Name='Tick' Data='M 4.5 10.2 L 8.2 14 L 15.5 5.6' Stroke='{DynamicResource AccentInk}' StrokeThickness='2' StrokeStartLineCap='Round' StrokeEndLineCap='Round' Opacity='0'/>
-     </Grid>
-     <ControlTemplate.Triggers>
-      <Trigger Property='IsMouseOver' Value='True'><Setter TargetName='Box' Property='BorderBrush' Value='{DynamicResource Accent}'/></Trigger>
-      <Trigger Property='IsChecked' Value='True'>
-       <Setter TargetName='Fill' Property='Opacity' Value='1'/>
-       <Setter TargetName='Tick' Property='Opacity' Value='1'/>
-       <Setter TargetName='Box' Property='BorderBrush' Value='{DynamicResource Accent}'/>
-      </Trigger>
-     </ControlTemplate.Triggers>
-    </ControlTemplate>
-   </Setter.Value>
-  </Setter>
- </Style>
-
- <Style x:Key='NxRow' TargetType='ListBoxItem'>
-  <Setter Property='HorizontalContentAlignment' Value='Stretch'/>
-  <Setter Property='Padding' Value='12,10'/>
-  <Setter Property='Margin' Value='0,0,0,6'/>
-  <Setter Property='FocusVisualStyle' Value='{x:Null}'/>
-  <Setter Property='Template'>
-   <Setter.Value>
-    <ControlTemplate TargetType='ListBoxItem'>
-     <Border x:Name='Base' CornerRadius='12' Background='Transparent' BorderBrush='Transparent' BorderThickness='1' Padding='{TemplateBinding Padding}'>
-      <ContentPresenter/>
-     </Border>
-     <ControlTemplate.Triggers>
-      <Trigger Property='IsMouseOver' Value='True'><Setter TargetName='Base' Property='Background' Value='{DynamicResource Hover}'/></Trigger>
-      <Trigger Property='IsSelected' Value='True'>
-       <Setter TargetName='Base' Property='Background' Value='{DynamicResource GlassStrong}'/>
-       <Setter TargetName='Base' Property='BorderBrush' Value='{DynamicResource StrokeStrong}'/>
-      </Trigger>
-     </ControlTemplate.Triggers>
-    </ControlTemplate>
-   </Setter.Value>
-  </Setter>
- </Style>
-
- <Style TargetType='ScrollBar'>
-  <Setter Property='Width' Value='8'/>
-  <Setter Property='Background' Value='Transparent'/>
-  <Setter Property='Template'>
-   <Setter.Value>
-    <ControlTemplate TargetType='ScrollBar'>
-     <Grid Background='Transparent' Width='8'>
-      <Track x:Name='PART_Track' IsDirectionReversed='True'>
-       <Track.DecreaseRepeatButton>
-        <RepeatButton Command='ScrollBar.PageUpCommand' Focusable='False' Opacity='0'>
-         <RepeatButton.Template>
-          <ControlTemplate TargetType='RepeatButton'><Border Background='Transparent'/></ControlTemplate>
-         </RepeatButton.Template>
-        </RepeatButton>
-       </Track.DecreaseRepeatButton>
-       <Track.Thumb>
-        <Thumb>
-         <Thumb.Template>
-          <ControlTemplate TargetType='Thumb'>
-           <Border x:Name='ThumbBorder' CornerRadius='4' Background='{DynamicResource StrokeStrong}' Opacity='0.6'/>
-           <ControlTemplate.Triggers>
-            <Trigger Property='IsMouseOver' Value='True'><Setter TargetName='ThumbBorder' Property='Opacity' Value='1'/></Trigger>
-           </ControlTemplate.Triggers>
-          </ControlTemplate>
-         </Thumb.Template>
-        </Thumb>
-       </Track.Thumb>
-       <Track.IncreaseRepeatButton>
-        <RepeatButton Command='ScrollBar.PageDownCommand' Focusable='False' Opacity='0'>
-         <RepeatButton.Template>
-          <ControlTemplate TargetType='RepeatButton'><Border Background='Transparent'/></ControlTemplate>
-         </RepeatButton.Template>
-        </RepeatButton>
-       </Track.IncreaseRepeatButton>
-      </Track>
-     </Grid>
-    </ControlTemplate>
-   </Setter.Value>
-  </Setter>
- </Style>
-
- <Style TargetType='ToolTip'>
-  <Setter Property='Template'>
-   <Setter.Value>
-    <ControlTemplate TargetType='ToolTip'>
-     <Border CornerRadius='8' Background='{DynamicResource GlassStrong}' BorderBrush='{DynamicResource Stroke}' BorderThickness='1' Padding='10,6'>
-      <ContentPresenter/>
-     </Border>
-    </ControlTemplate>
-   </Setter.Value>
-  </Setter>
- </Style>
-</ResourceDictionary>";
+  // 样式骨架已迁移到 src/ui/Pcl.xaml（嵌入资源 NexRestore.Pcl.xaml），由 LoadStyles 加载。
  }
 
- /// <summary>下拉选择框：展开时列表以当前选中项为中心对齐，选中后收回。</summary>
+ /// <summary>下拉选择框。行只在数据变化时重建；选中只更新现有行，避免反复生成可视树。</summary>
  public sealed class Dropdown : Grid {
-  public const double RowHeight = 44;
+  public const double RowHeight = 36;
   const double RowPitch = RowHeight + 2;
-  const double Pad = 6;
-  const double MaxList = 264;
-  const double PopupMargin = 12;
+  const double Pad = 5;
+  const double MaxList = 252;
+  /// <summary>阴影余量：Popup 会在窗口边界裁掉特效，所以壳体外留一圈透明边距。</summary>
+  const double ShadowInset = 10;
+  const double Gap = 6;
 
   public event EventHandler SelectionChanged;
 
@@ -391,56 +338,57 @@ namespace NexRestore {
   readonly TranslateTransform shake = new TranslateTransform();
   readonly Popup popup;
   readonly Border popupShell;
+  readonly Border panel;
   readonly ScrollViewer scroll;
   readonly StackPanel rows;
+  readonly List<Border> rowViews = new List<Border>();
 
   List<DropdownItem> items = new List<DropdownItem>();
   int selectedIndex = -1;
   bool invalid;
+  bool rowsDirty;
 
   public Dropdown(string placeholder) {
    Placeholder = placeholder;
-   Height = 50;
+   Height = Tokens.Size.Control;
    RenderTransform = shake;
    RenderTransformOrigin = new Point(0.5, 0.5);
 
    shell = new Border {
-    CornerRadius = new CornerRadius(12),
+    CornerRadius = Tokens.R(Tokens.Radius.Sm),
     BorderThickness = new Thickness(1),
-    Padding = new Thickness(14, 0, 12, 0)
+    Padding = new Thickness(Tokens.Space.Md, 0, Tokens.Space.Sm + 2, 0)
    };
-   Ui.Ref(shell, Border.BackgroundProperty, Keys.Input);
-   Ui.Ref(shell, Border.BorderBrushProperty, Keys.Stroke);
+   Ui.Ref(shell, Border.BackgroundProperty, Keys.SurfaceInput);
+   Ui.Ref(shell, Border.BorderBrushProperty, Keys.BorderStrong);
 
    errorRing = new Border {
-    CornerRadius = new CornerRadius(12),
-    BorderThickness = new Thickness(1.5),
+    CornerRadius = Tokens.R(Tokens.Radius.Sm),
+    BorderThickness = new Thickness(1.4),
     BorderBrush = errorBrush,
     IsHitTestVisible = false
    };
 
-   title = Ui.Text(placeholder, 13.5, Keys.TextFaint);
-   sub = Ui.Text("", 10.5, Keys.TextFaint);
-   title.TextTrimming = TextTrimming.CharacterEllipsis;
-   sub.TextTrimming = TextTrimming.CharacterEllipsis;
+   title = Ui.Text(placeholder, Tokens.Type.Body, Keys.TextFaint);
+   sub = Ui.Text("", Tokens.Type.Micro, Keys.TextFaint);
 
    var lines = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
    lines.Children.Add(title);
    lines.Children.Add(sub);
 
    var chevron = new Path {
-    Data = Geometry.Parse("M 0 0 L 5.5 6 L 11 0"),
-    StrokeThickness = 1.7,
+    Data = Geometry.Parse("M 0 0 L 5 5.5 L 10 0"),
+    StrokeThickness = 1.6,
     StrokeStartLineCap = PenLineCap.Round,
     StrokeEndLineCap = PenLineCap.Round,
     StrokeLineJoin = PenLineJoin.Round,
     HorizontalAlignment = HorizontalAlignment.Center,
     VerticalAlignment = VerticalAlignment.Center,
-    Margin = new Thickness(8, 3, 2, 0),
+    Margin = new Thickness(Tokens.Space.Sm, 3, 0, 0),
     RenderTransform = chevronRotate,
     RenderTransformOrigin = new Point(0.5, 0.5)
    };
-   Ui.Ref(chevron, Shape.StrokeProperty, Keys.TextDim);
+   Ui.Ref(chevron, Shape.StrokeProperty, Keys.TextMuted);
 
    var inner = new Grid();
    inner.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
@@ -461,22 +409,26 @@ namespace NexRestore {
     MaxHeight = MaxList,
     CanContentScroll = false
    };
-   popupShell = new Border {
-    CornerRadius = new CornerRadius(14),
-    Padding = new Thickness(Pad),
+   panel = new Border {
+    CornerRadius = Tokens.R(Tokens.Radius.Md),
+    Padding = Tokens.T(Pad),
     BorderThickness = new Thickness(1),
+    Background = Brushes.Transparent,
+    Opacity = 0,
     Child = scroll,
-    Effect = Ui.Shadow(28, 8)
+    Effect = Ui.Floating
    };
-   Ui.Ref(popupShell, Border.BackgroundProperty, Keys.Sheet);
-   Ui.Ref(popupShell, Border.BorderBrushProperty, Keys.Stroke);
+   Ui.Ref(panel, Border.BackgroundProperty, Keys.Sheet);
+   Ui.Ref(panel, Border.BorderBrushProperty, Keys.Border);
 
-   // Popup 是独立窗口，阴影会被窗口边界裁掉，所以外面留 12px 余量。
-   var shadowHost = new Grid { Margin = new Thickness(12) };
-   shadowHost.Children.Add(popupShell);
+   popupShell = new Border {
+    Margin = new Thickness(ShadowInset),
+    Padding = new Thickness(0),
+    Child = panel
+   };
 
    popup = new Popup {
-    Child = shadowHost,
+    Child = popupShell,
     StaysOpen = false,
     AllowsTransparency = true,
     Placement = PlacementMode.Relative,
@@ -487,8 +439,8 @@ namespace NexRestore {
    MouseLeftButtonUp += delegate { if (!popup.IsOpen) Open(); };
   }
 
-  public FrameworkElement PopupVisual { get { return popupShell; } }
-  public string Placement { get { return "v=" + popup.VerticalOffset.ToString("0.0") + " h=" + popup.HorizontalOffset.ToString("0.0") + " shellW=" + popupShell.Width.ToString("0.0") + " boxW=" + ActualWidth.ToString("0.0") + " boxH=" + ActualHeight.ToString("0.0") + " popupH=" + popupShell.ActualHeight.ToString("0.0"); } }
+  public FrameworkElement PopupVisual { get { return panel; } }
+  public string Placement { get { return "v=" + popup.VerticalOffset.ToString("0.0") + " h=" + popup.HorizontalOffset.ToString("0.0") + " panelW=" + panel.Width.ToString("0.0") + " boxW=" + ActualWidth.ToString("0.0") + " boxH=" + ActualHeight.ToString("0.0") + " panelH=" + panel.ActualHeight.ToString("0.0"); } }
 
   public string Placeholder { get; private set; }
   public DropdownItem Selected { get { return selectedIndex >= 0 && selectedIndex < items.Count ? items[selectedIndex] : null; } }
@@ -502,7 +454,8 @@ namespace NexRestore {
     if (keepTag != null && Equals(items[i].Tag, keepTag)) { selectedIndex = i; break; }
    }
    RefreshLabel();
-   RebuildRows();
+   rowsDirty = true;
+   if (popup.IsOpen) RebuildRows();
   }
 
   public void SelectTag(object tag, bool notify) {
@@ -513,110 +466,129 @@ namespace NexRestore {
 
   public void SelectIndex(int index, bool notify) {
    if (index < 0 || index >= items.Count) return;
+   if (index == selectedIndex && !rowsDirty) return;
    selectedIndex = index;
    RefreshLabel();
-   RebuildRows();
+   UpdateRowSelection();
    if (notify && SelectionChanged != null) SelectionChanged(this, EventArgs.Empty);
   }
 
   void RefreshLabel() {
    var item = Selected;
    if (item == null) {
-    title.Text = Placeholder;
+    Ui.SetText(title, Placeholder);
     Ui.Ref(title, TextBlock.ForegroundProperty, Keys.TextFaint);
-    sub.Text = "";
+    Ui.SetText(sub, "");
    } else {
-    title.Text = item.Label;
+    Ui.SetText(title, item.Label);
     Ui.Ref(title, TextBlock.ForegroundProperty, Keys.Text);
-    sub.Text = item.Sub ?? "";
+    Ui.SetText(sub, item.Sub ?? "");
    }
   }
 
   void RebuildRows() {
    rows.Children.Clear();
+   rowViews.Clear();
    if (items.Count == 0) {
-    var emptyText = Ui.Text("暂无可选项", 12, Keys.TextFaint);
+    var emptyText = Ui.Text("暂无可选项", Tokens.Type.Small, Keys.TextFaint);
+    emptyText.HorizontalAlignment = HorizontalAlignment.Center;
     emptyText.VerticalAlignment = VerticalAlignment.Center;
-    var empty = new Border { Height = 46, Child = emptyText };
+    var empty = new Border { Height = 42, Child = emptyText, HorizontalAlignment = HorizontalAlignment.Stretch };
     rows.Children.Add(empty);
+    rowsDirty = false;
     return;
    }
    for (var i = 0; i < items.Count; i++) {
     var index = i;
-    var caption = new TextBlock { Text = items[i].Label, FontSize = 13, VerticalAlignment = VerticalAlignment.Center };
-    Ui.Ref(caption, TextBlock.ForegroundProperty, index == selectedIndex ? Keys.Text : Keys.TextDim);
+    var caption = new TextBlock { Text = items[i].Label, FontSize = Tokens.Type.Body, VerticalAlignment = VerticalAlignment.Center };
+    Ui.Ref(caption, TextBlock.ForegroundProperty, index == selectedIndex ? Keys.Text : Keys.TextMuted);
     var hint = new TextBlock {
      Text = items[i].Sub ?? "",
-     FontSize = 10.5,
-     Margin = new Thickness(8, 2, 0, 0),
+     FontSize = Tokens.Type.Micro,
+     Margin = new Thickness(Tokens.Space.Sm, 1, 0, 0),
      VerticalAlignment = VerticalAlignment.Center,
      TextTrimming = TextTrimming.CharacterEllipsis,
-     MaxWidth = 220
+     MaxWidth = 210
     };
     Ui.Ref(hint, TextBlock.ForegroundProperty, Keys.TextFaint);
-    var line = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
-    line.Children.Add(caption);
-    line.Children.Add(hint);
+    var line = Ui.Row(caption, hint);
 
     var row = new Border {
      Height = RowHeight,
-     CornerRadius = new CornerRadius(9),
-     Padding = new Thickness(10, 0, 10, 0),
+     CornerRadius = Tokens.R(Tokens.Radius.Sm),
+     Padding = Tokens.T(Tokens.Space.Md - 2, 0),
      Child = line,
      Cursor = Cursors.Hand,
      Margin = new Thickness(0, 1, 0, 1),
      Background = Brushes.Transparent
     };
-    if (index == selectedIndex) Ui.Ref(row, Border.BackgroundProperty, Keys.AccentSoft);
+    if (index == selectedIndex) Ui.Ref(row, Border.BackgroundProperty, Keys.AccentSubtle);
     row.MouseEnter += delegate { if (index != selectedIndex) Ui.Ref(row, Border.BackgroundProperty, Keys.Hover); };
     row.MouseLeave += delegate { if (index != selectedIndex) row.Background = Brushes.Transparent; };
-    row.MouseLeftButtonUp += delegate {
-     SelectIndex(index, true);
-     Close();
-    };
+    row.MouseLeftButtonUp += delegate { SelectIndex(index, true); Close(); };
     rows.Children.Add(row);
+    rowViews.Add(row);
+   }
+   rowsDirty = false;
+  }
+
+  void UpdateRowSelection() {
+   for (var i = 0; i < rowViews.Count; i++) {
+    var row = rowViews[i];
+    if (i == selectedIndex) Ui.Ref(row, Border.BackgroundProperty, Keys.AccentSubtle);
+    else { row.ClearValue(Border.BackgroundProperty); row.Background = Brushes.Transparent; }
    }
   }
 
-  /// <summary>展开：有选中项时让选中项中心对齐输入框中心；无选中项时贴在下方、不盖住输入框。</summary>
   public void Open() {
    if (popup.IsOpen) return;
-   RebuildRows();
+   if (rowsDirty || rowViews.Count != items.Count) RebuildRows();
    var hasSelection = selectedIndex >= 0;
-   var contentHeight = items.Count == 0 ? 46 : Math.Min(items.Count * RowPitch, MaxList);
+   var contentHeight = items.Count == 0 ? 42 : Math.Min(items.Count * RowPitch, MaxList);
    var listHeight = contentHeight + Pad * 2;
    var width = ActualWidth > 1 ? ActualWidth : 260;
-   popupShell.Width = width;
+   panel.Width = width;
 
    var window = Window.GetWindow(this);
    if (window != null) {
     try {
      var topLeft = TranslatePoint(new Point(0, 0), window);
-     double top;
+     var bodyLeft = topLeft.X + ShadowInset;
+     var bodyTop = topLeft.Y + ShadowInset;
+
+     double bodyY;
      if (hasSelection) {
       var itemCenter = Pad + selectedIndex * RowPitch + RowHeight / 2;
-      top = topLeft.Y + ActualHeight / 2 - itemCenter;
+      bodyY = topLeft.Y + ActualHeight / 2 - itemCenter;
      } else {
-      top = topLeft.Y + ActualHeight + 6;
+      bodyY = topLeft.Y + ActualHeight + Gap;
      }
 
-     var maxTop = window.ActualHeight - listHeight - 10;
-     if (top > maxTop) top = maxTop;
-     if (!hasSelection && top < topLeft.Y + ActualHeight + 2) top = topLeft.Y - listHeight - 6;
-     if (top < 10) top = 10;
+     var maxBodyY = window.ActualHeight - listHeight - 12;
+     var minBodyY = 12;
+     if (bodyY > maxBodyY) {
+      bodyY = Math.Max(minBodyY, topLeft.Y - listHeight - Gap);
+     }
+     if (bodyY < minBodyY) bodyY = minBodyY;
 
-     popup.VerticalOffset = top - topLeft.Y - PopupMargin;
-     popup.HorizontalOffset = -PopupMargin;
+     popup.VerticalOffset = bodyY - ShadowInset - topLeft.Y;
+     popup.HorizontalOffset = -ShadowInset;
     } catch (InvalidOperationException) { }
    }
 
    popup.IsOpen = true;
-   chevronRotate.BeginAnimation(RotateTransform.AngleProperty, new DoubleAnimation(180, TimeSpan.FromMilliseconds(220)) { EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut } });
-   popupShell.BeginAnimation(OpacityProperty, new DoubleAnimation(0, 1, TimeSpan.FromMilliseconds(140)));
-   var slide = new TranslateTransform(0, 0);
-   popupShell.RenderTransform = slide;
-   slide.BeginAnimation(TranslateTransform.YProperty, new DoubleAnimation(-6, 0, TimeSpan.FromMilliseconds(180)) { EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut } });
+   SetChevron(true);
+   AnimateOpen();
+  }
 
+  void AnimateOpen() {
+   Ui.Fade(panel, 1, Tokens.Motion.Fast);
+   var slide = new TranslateTransform(0, 0);
+   panel.RenderTransform = slide;
+   slide.BeginAnimation(TranslateTransform.YProperty, new DoubleAnimation(-6, 0, TimeSpan.FromMilliseconds(Tokens.Motion.Normal)) { EasingFunction = Anim.EaseOut() });
+   for (var i = 0; i < rowViews.Count && i < 10; i++) {
+    Ui.EnterRow(rowViews[i], i);
+   }
    if (selectedIndex >= 0) {
     Dispatcher.BeginInvoke(DispatcherPriority.Loaded, new Action(delegate {
      var target = selectedIndex * RowPitch + RowHeight / 2;
@@ -625,17 +597,22 @@ namespace NexRestore {
    }
   }
 
-  public void Close() {
-   if (popup.IsOpen) popup.IsOpen = false;
+  /// <summary>箭头状态只由开合事件驱动，杜绝「箭头朝上但列表没展开」的错位观感。</summary>
+  void SetChevron(bool open) {
+   var target = open ? 180 : 0;
+   chevronRotate.BeginAnimation(RotateTransform.AngleProperty, new DoubleAnimation(target, TimeSpan.FromMilliseconds(Tokens.Motion.Normal)) { EasingFunction = Anim.EaseOut() });
   }
 
+  public void Close() { if (popup.IsOpen) popup.IsOpen = false; }
+
   void OnClosed() {
-   chevronRotate.BeginAnimation(RotateTransform.AngleProperty, new DoubleAnimation(0, TimeSpan.FromMilliseconds(200)) { EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut } });
+   SetChevron(false);
+   panel.Opacity = 0;
   }
 
   public void Shake() {
    var anim = new DoubleAnimationUsingKeyFrames { Duration = TimeSpan.FromMilliseconds(460) };
-   var frames = new double[] { 0, -9, 9, -6, 6, -3, 0 };
+   var frames = new double[] { 0, -8, 8, -5, 5, -2, 0 };
    var times = new int[] { 0, 60, 130, 200, 280, 350, 440 };
    for (var i = 0; i < frames.Length; i++) {
     anim.KeyFrames.Add(new LinearDoubleKeyFrame(frames[i], KeyTime.FromTimeSpan(TimeSpan.FromMilliseconds(times[i]))));
@@ -647,8 +624,7 @@ namespace NexRestore {
    if (invalid == value) return;
    invalid = value;
    var target = value ? Ui.Color(Keys.Danger) : Colors.Transparent;
-   var anim = new ColorAnimation(target, TimeSpan.FromMilliseconds(240));
-   errorBrush.BeginAnimation(SolidColorBrush.ColorProperty, anim);
+   errorBrush.BeginAnimation(SolidColorBrush.ColorProperty, new ColorAnimation(target, TimeSpan.FromMilliseconds(Tokens.Motion.Slow)));
   }
  }
 
@@ -660,45 +636,37 @@ namespace NexRestore {
   public override string ToString() { return Label; }
  }
 
- /// <summary>主题开关：深色显示太阳（点击去浅色），浅色显示月亮。图标绕自身中心旋转。</summary>
+ /// <summary>主题开关：深色显示太阳（点击去浅色），浅色显示月亮。放在标题栏里，图标为浅色。</summary>
  public sealed class ThemeToggle : Button {
-  readonly Canvas icon = new Canvas { Width = 22, Height = 22 };
+  readonly Canvas icon = new Canvas { Width = 18, Height = 18 };
   readonly Path sun;
   readonly Path moon;
 
   public ThemeToggle() {
    Style = Ui.Style(Ui.BtnIcon);
-   Width = 36;
-   Height = 36;
+   Width = 28;
+   Height = 28;
    ToolTip = "切换深色 / 浅色模式";
 
    var group = new GeometryGroup();
-   group.Children.Add(new EllipseGeometry(new Point(11, 11), 4.1, 4.1));
+   group.Children.Add(new EllipseGeometry(new Point(10, 10), 3.6, 3.6));
    for (var i = 0; i < 8; i++) {
     var angle = i * Math.PI / 4;
     group.Children.Add(new LineGeometry(
-     new Point(11 + Math.Cos(angle) * 6.9, 11 + Math.Sin(angle) * 6.9),
-     new Point(11 + Math.Cos(angle) * 9.4, 11 + Math.Sin(angle) * 9.4)));
+     new Point(10 + Math.Cos(angle) * 6.2, 10 + Math.Sin(angle) * 6.2),
+     new Point(10 + Math.Cos(angle) * 8.4, 10 + Math.Sin(angle) * 8.4)));
    }
-   sun = new Path {
-    Data = group,
-    StrokeThickness = 1.7,
-    StrokeStartLineCap = PenLineCap.Round,
-    StrokeEndLineCap = PenLineCap.Round,
-    Stretch = Stretch.None
-   };
-   Ui.Ref(sun, Shape.StrokeProperty, Keys.Text);
+   sun = new Path { Data = group, StrokeThickness = 1.5, StrokeStartLineCap = PenLineCap.Round, StrokeEndLineCap = PenLineCap.Round, Stretch = Stretch.None };
+   Ui.Ref(sun, Shape.StrokeProperty, Keys.TitleBarText);
 
    moon = new Path {
-    Data = new CombinedGeometry(
-     GeometryCombineMode.Exclude,
-     new EllipseGeometry(new Point(11, 11), 6.5, 6.5),
-     new EllipseGeometry(new Point(15.6, 8.2), 5.7, 5.7)),
+    Data = new CombinedGeometry(GeometryCombineMode.Exclude,
+     new EllipseGeometry(new Point(10, 10), 5.9, 5.9),
+     new EllipseGeometry(new Point(14.2, 7.6), 5.2, 5.2)),
     Stretch = Stretch.None
    };
-   Ui.Ref(moon, Shape.FillProperty, Keys.Text);
+   Ui.Ref(moon, Shape.FillProperty, Keys.TitleBarText);
 
-   // Canvas 里几何按自身坐标摆放，图标才会在按钮里居中。
    icon.Children.Add(sun);
    icon.Children.Add(moon);
    Content = icon;
@@ -713,8 +681,26 @@ namespace NexRestore {
    if (!animate) return;
    var outgoing = dark ? moon : sun;
    var incoming = dark ? sun : moon;
-   outgoing.BeginAnimation(OpacityProperty, new DoubleAnimation(1, 0, TimeSpan.FromMilliseconds(130)));
-   incoming.BeginAnimation(OpacityProperty, new DoubleAnimation(0, 1, TimeSpan.FromMilliseconds(240)) { BeginTime = TimeSpan.FromMilliseconds(90) });
+   outgoing.BeginAnimation(OpacityProperty, new DoubleAnimation(1, 0, TimeSpan.FromMilliseconds(Tokens.Motion.Fast)));
+   incoming.BeginAnimation(OpacityProperty, new DoubleAnimation(0, 1, TimeSpan.FromMilliseconds(Tokens.Motion.Slow)) { BeginTime = TimeSpan.FromMilliseconds(90) });
+  }
+ }
+
+ /// <summary>带弹跳反馈的单选：选中时圆点从 0.4 弹到 1，并带统一的按压缩放。</summary>
+ public sealed class NxOption : RadioButton {
+  public NxOption() {
+   Style = Ui.Style(Ui.Opt);
+   Ui.AttachPress(this);
+   Ui.AttachBounce(this, "DotScale", 0.4);
+  }
+ }
+
+ /// <summary>带弹跳反馈的复选：选中时勾勾整体从 0.6 弹到 1，并带统一的按压缩放。</summary>
+ public sealed class NxCheck : CheckBox {
+  public NxCheck() {
+   Style = Ui.Style(Ui.Chk);
+   Ui.AttachPress(this);
+   Ui.AttachBounce(this, "CheckScale", 0.6);
   }
  }
 }

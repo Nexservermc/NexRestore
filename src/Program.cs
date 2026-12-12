@@ -1,6 +1,7 @@
 ﻿using System;
 using System.IO;
 using System.Reflection;
+using System.Threading;
 using System.Runtime.CompilerServices;
 using System.Windows;
 using System.Windows.Media;
@@ -31,12 +32,24 @@ namespace NexRestore {
   [MethodImpl(MethodImplOptions.NoInlining)]
   static int Run(string[] args) {
    if (args.Length >= 2 && args[0] == "--shots") return Shots(args[1]);
+   if (args.Length >= 5 && args[0] == "--il") {
+    Console.WriteLine(Patcher.Dump(args[1], args[2], args[3], int.Parse(args[4])));
+    return 0;
+   }
    if (args.Length >= 2 && args[0].StartsWith("--") && args[0] != "--ui") {
     var result = "";
     var exit = 0;
     try {
      switch (args[0]) {
       case "--inspect": result = Patcher.Inspect(args[1]); break;
+      case "--scan": {
+       var roots = args.Length >= 3 ? new[] { args[2] } : LauncherDiscovery.CommonRoots();
+       var done = 0; var total = 0;
+       LauncherDiscovery.Scan(roots, LauncherDiscovery.QuickOptions(), CancellationToken.None, null,
+        counts => { done = counts.Done; total = counts.Total; }, null);
+       result = "扫描完成：" + done + "/" + total + " 个目录";
+       break;
+      }
       case "--enable": result = Patcher.Enable(args[1]); break;
       case "--restore": result = Patcher.Restore(args[1]); break;
       case "--ce-inspect": result = CePatcher.Inspect(args[1]); break;
@@ -82,6 +95,12 @@ namespace NexRestore {
    Pump(3400);
    Save(window.ShotHost, Combine(directory, "01-dark-main.png"));
 
+   window.ShotSheet(0, false);
+   Pump(700);
+   Save(window.ShotHost, Combine(directory, "05b-sheet-dark.png"));
+   window.ShotCloseSheet();
+   Pump(300);
+
    Console.WriteLine("dropdown(empty): " + window.ShotDropdownEmpty());
    Pump(400);
    Save(window.ShotDropdownPopup, Combine(directory, "01b-dropdown-empty.png"));
@@ -97,6 +116,8 @@ namespace NexRestore {
    Pump(200);
    Save(window.ShotHost, Combine(directory, "03-reveal-mid.png"));
    Pump(900);
+   window.ShotHideScan();
+   Pump(320);
    Save(window.ShotHost, Combine(directory, "04-light-main.png"));
 
    window.ShotSheet(0, true);

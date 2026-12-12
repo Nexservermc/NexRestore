@@ -32,14 +32,13 @@ $assets = @(
  "/win32icon:$icon",
  "/resource:$icon,App.ico",
  "/resource:$(Join-Path $root 'assets\logo.png'),Logo.png",
- "/resource:$(Join-Path $root 'assets\nex-bg.png'),Background.png",
- "/resource:$(Join-Path $root 'assets\nexwt-bg.png'),LightBackground.png",
- "/resource:$cecil,Mono.Cecil.dll"
+ "/resource:$cecil,Mono.Cecil.dll",
+ "/resource:$(Join-Path $root 'src\ui\Pcl.xaml'),NexRestore.Pcl.xaml"
 )
 
-$sources = @('AppVersion.cs', 'Branding.cs', 'Theme.cs', 'UiKit.cs', 'Widgets.cs', 'Patcher.cs', 'CePatcher.cs', 'HmclLauncher.cs', 'LauncherDiscovery.cs', 'LauncherActions.cs', 'MainWindow.cs', 'Program.cs') |
+$sources = @('AppVersion.cs', 'Branding.cs', 'Theme.cs', 'UiKit.cs', 'PclControls.cs', 'Widgets.cs', 'Patcher.cs', 'CePatcher.cs', 'HmclLauncher.cs', 'LauncherDiscovery.cs', 'LauncherActions.cs', 'MainWindow.cs', 'Program.cs') |
  ForEach-Object { Join-Path $root "src\$_" }
 
-& $compiler /nologo /optimize+ /platform:anycpu "/target:$kind" "/out:$outputDir\$out" "/reference:$cecil" @assets @refs @sources
+& $compiler /nologo /optimize+ /codepage:65001 /platform:anycpu "/target:$kind" "/out:$outputDir\$out" "/reference:$cecil" @assets @refs @sources
 if ($LASTEXITCODE -ne 0) { throw '编译失败' }
 Get-Item (Join-Path $outputDir $out) | Select-Object FullName, Length

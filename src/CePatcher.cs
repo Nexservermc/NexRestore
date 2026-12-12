@@ -83,7 +83,7 @@ namespace NexRestore {
 
   const string MarkerPrefix = "PCLCE";
 
-  public static string Inspect(string path) {
+  public static string Inspect(string path, Action<double> progress = null) {
    var full = Path.GetFullPath(path);
    var payload = Load(full);
    var method = FindTargetMethod(payload.CoreBytes);
@@ -93,6 +93,7 @@ namespace NexRestore {
    if (method.Patched) builder.Append("已绕过：中国大陆区域限制不会再拦截下载与安装。");
    else builder.Append("未绕过：可以执行「绕过区域限制」。");
    if (File.Exists(full + BackupSuffix)) builder.Append("\r\n原始备份：" + full + BackupSuffix);
+   if (progress != null) progress(1.0);
    return builder.ToString();
   }
 
@@ -103,14 +104,16 @@ namespace NexRestore {
    return "base=" + payload.CoreBase + " body=" + method.BodyOffset + " code=" + method.CodeOffset + " size=" + method.CodeSize + " fat=" + method.Fat + " patched=" + method.Patched;
   }
 
-  public static string Enable(string path) {
+  public static string Enable(string path, Action<double> progress = null) {
    var full = Path.GetFullPath(path);
    EnsureNotRunning(full);
+   if (progress != null) progress(0.1);
    var payload = Load(full);
    var method = FindTargetMethod(payload.CoreBytes);
-   if (method.Patched) return "此启动器已经绕过区域限制，无需重复操作。";
+   if (method.Patched) { if (progress != null) progress(1.0); return "此启动器已经绕过区域限制，无需重复操作。"; }
 
    var originalHash = Hash(payload.HostBytes);
+   if (progress != null) progress(0.4);
    var backup = payload.HostPath + BackupSuffix;
    var recordPath = payload.HostPath + RecordSuffix;
 
@@ -126,6 +129,7 @@ namespace NexRestore {
    var temp = payload.HostPath + ".nexrestore-ce-" + Guid.NewGuid().ToString("N") + ".tmp";
    File.WriteAllBytes(temp, payload.HostBytes);
    var patchedHash = Hash(temp);
+   if (progress != null) progress(0.7);
 
    if (!File.Exists(backup)) File.Copy(payload.HostPath, backup, false);
    var record = new CeRecord {
@@ -137,10 +141,11 @@ namespace NexRestore {
    File.WriteAllText(recordPath, new JavaScriptSerializer().Serialize(record));
 
    Replace(temp, payload.HostPath);
+   if (progress != null) progress(1.0);
    return "已绕过区域限制。\r\n原文件备份：" + backup + "\r\n注意：启动器自更新会用官方文件覆盖，需要重新绕过。";
   }
 
-  public static string Restore(string path) {
+  public static string Restore(string path, Action<double> progress = null) {
    var full = Path.GetFullPath(path);
    var hostPath = full;
    if (!Base(full).Equals(CoreName, StringComparison.OrdinalIgnoreCase)) {
@@ -156,9 +161,10 @@ namespace NexRestore {
    var record = new JavaScriptSerializer().Deserialize<CeRecord>(File.ReadAllText(recordPath));
    if (Hash(backup) != record.OriginalSha256) throw new InvalidDataException("备份校验失败，未做任何修改。");
    var current = Hash(hostPath);
-   if (current == record.OriginalSha256) return "此文件已经是原版。";
+   if (current == record.OriginalSha256) { if (progress != null) progress(1.0); return "此文件已经是原版。"; }
    if (current != record.PatchedSha256) throw new InvalidDataException("文件在绕过之后被其他程序改过，未覆盖。");
 
+   if (progress != null) progress(0.6);
    var temp = hostPath + ".nexrestore-ce-restore-" + Guid.NewGuid().ToString("N") + ".tmp";
    try {
     File.Copy(backup, temp, false);
@@ -166,6 +172,7 @@ namespace NexRestore {
    } finally {
     if (File.Exists(temp)) File.Delete(temp);
    }
+   if (progress != null) progress(1.0);
    return "已还原为绕过前的原始文件，备份继续保留。";
   }
 
