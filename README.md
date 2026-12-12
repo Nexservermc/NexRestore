@@ -7,7 +7,6 @@
 ![platform](https://img.shields.io/badge/platform-Windows%2010%20%2F%2011-0078D4?style=flat-square)
 ![runtime](https://img.shields.io/badge/.NET%20Framework-4.x-512BD4?style=flat-square)
 
-![主界面（深色）](docs/screenshots/main-dark.png)
 
 ## 它能做什么
 
